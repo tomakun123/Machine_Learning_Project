@@ -19,7 +19,8 @@ def main():
     '''
     X_train, X_validate, X_test, y_train, y_validate, y_test = preprocessing(df)
 
-    # Section D: train models
+    # Section D: train models (done in the notebook, using the splits returned here)
+    return X_train, X_validate, X_test, y_train, y_validate, y_test
 
 
 if __name__ == "__main__":
