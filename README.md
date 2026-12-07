@@ -7,8 +7,8 @@ We'll build our own dataset of daily data for the Global X Artificial Intelligen
 
 In order to actually retrieve the datasets, we are using yfinance, the API directly connecting to Yahoo Finance.
 
-yahooFinance.py --> used to pull raw data for AIQ, QQQ, SMH, VIX
-featureCreation.py --> creates features from csv datasets
+src/yahooFinance.py --> used to pull raw data for AIQ, QQQ, SMH, VIX
+src/featureCreation.py --> creates features from csv datasets
 
 ### Features
 **AIQ's own behavior**
@@ -41,7 +41,7 @@ featureCreation.py --> creates features from csv datasets
 
 ### The Dataset
 
-**Source.** We built this dataset ourselves; it isn't a pre-packaged dataset from Kaggle or the UCI repository. All raw data comes from **Yahoo Finance**, which we access in Python through the open-source `yfinance` library (`yahooFinance.py`). We downloaded daily OHLCV (Open, High, Low, Close, Volume) price history for four tickers:
+**Source.** We built this dataset ourselves; it isn't a pre-packaged dataset from Kaggle or the UCI repository. All raw data comes from **Yahoo Finance**, which we access in Python through the open-source `yfinance` library (`src/yahooFinance.py`). We downloaded daily OHLCV (Open, High, Low, Close, Volume) price history for four tickers:
 
 | Ticker | What it is | Why we use it |
 |---|---|---|
@@ -50,7 +50,7 @@ featureCreation.py --> creates features from csv datasets
 | **^VIX** | CBOE Volatility Index | The market's level of fear and expected volatility |
 | **SMH** | VanEck Semiconductor ETF | Signal from the AI hardware/chip sector that AI companies depend on |
 
-Closing prices are auto-adjusted for splits and dividends, so returns calculated from them reflect real investor performance. The raw files are saved in `Datasets/` (`AIQ.csv`, `QQQ.csv`, `SMH.csv`, `VIX.csv`). `featureCreation.py` then turns them into the final modeling dataset, `Datasets/Model_Dataset.csv`.
+Closing prices are auto-adjusted for splits and dividends, so returns calculated from them reflect real investor performance. The raw files are saved in `Datasets/` (`AIQ.csv`, `QQQ.csv`, `SMH.csv`, `VIX.csv`). `src/featureCreation.py` then turns them into the final modeling dataset, `Datasets/Model_Dataset.csv`.
 
 **Size.** AIQ launched in May 2018, so its history begins on 2018-05-16 (2,132 trading days of raw data). We downloaded the other three tickers starting in January 2018 so they would be available for every AIQ date. Some features need a lookback window; the longest is the 50-day moving average. Because of that, the first ~50 rows of each feature are undefined and get dropped. We also drop the final row, because its "next day" hasn't happened yet and it has no target. The final dataset contains:
 

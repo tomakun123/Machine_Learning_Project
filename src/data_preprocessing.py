@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import numpy as np
 from sklearn.preprocessing import StandardScaler
@@ -6,6 +7,9 @@ import matplotlib.pyplot as plt
 
 pd.set_option('display.max_columns', None) # avoids cutting columns off early when printing
 pd.set_option('display.width', 200) # sets character limit to 200 on wideness when printing
+
+# Datasets/ lives in the project root, one level above src/
+DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Datasets")
 
 '''
 Site I used for reference: https://www.geeksforgeeks.org/data-analysis/data-preprocessing-machine-learning-python/
@@ -99,7 +103,7 @@ def preprocessing(dfo): # df is the dataset created in featureCreation.py
         X_validate.assign(Target=y_validate, Split="validate"),
         X_test.assign(Target=y_test, Split="test"),
     ])
-    processed.to_csv("Datasets/Preprocessed_Dataset.csv")
+    processed.to_csv(os.path.join(DATA_DIR, "Preprocessed_Dataset.csv"))
 
     print("Preprocessed dataset (first rows):\n", processed.head())
     print("X_train summary (should be mean 0, std 1):\n", X_train.describe())

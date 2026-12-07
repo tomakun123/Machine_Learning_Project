@@ -1,8 +1,13 @@
+import os
 import pandas as pd
+
+# Datasets/ lives in the project root, one level above src/
+DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Datasets")
+
 
 def feature_creation():
     ### AIQ's own behavior ###
-    aiq = pd.read_csv("Datasets/AIQ.csv", index_col=0, parse_dates=True)
+    aiq = pd.read_csv(os.path.join(DATA_DIR, "AIQ.csv"), index_col=0, parse_dates=True)
 
     # Target --> 1 if tomorrow’s close is greater than today’s, else 0
     aiq['Target'] = (aiq['Close'].shift(-1) > aiq['Close']).astype(int)
@@ -50,8 +55,8 @@ def feature_creation():
     aiq['Rel_Volume'] = aiq['Volume'] / aiq['Volume'].rolling(window=20).mean()
 
     ### Market Context ###
-    qqq = pd.read_csv("Datasets/QQQ.csv", index_col=0, parse_dates=True)
-    vix = pd.read_csv("Datasets/VIX.csv", index_col=0, parse_dates=True)
+    qqq = pd.read_csv(os.path.join(DATA_DIR, "QQQ.csv"), index_col=0, parse_dates=True)
+    vix = pd.read_csv(os.path.join(DATA_DIR, "VIX.csv"), index_col=0, parse_dates=True)
 
     # Feature 10 --> QQQ 1-day return
     qqq['1D_Return'] = qqq['Close'].pct_change()
@@ -63,7 +68,7 @@ def feature_creation():
     vix['VIX_1D_Change'] = vix['Close'].pct_change()
 
     ### AI-sector signal ###
-    smh = pd.read_csv("Datasets/SMH.csv", index_col=0, parse_dates=True)
+    smh = pd.read_csv(os.path.join(DATA_DIR, "SMH.csv"), index_col=0, parse_dates=True)
 
     # Feature 13 --> SMH 1-day return
     smh['1D_Return'] = smh['Close'].pct_change()
@@ -90,7 +95,7 @@ def feature_creation():
     ).iloc[:-1].dropna()  # Drop the last row (no target) and any rows with NaN values
 
     # Exporting finished dataset with features and target to CSV for model training
-    dataset.to_csv("Datasets/Model_Dataset.csv")
+    dataset.to_csv(os.path.join(DATA_DIR, "Model_Dataset.csv"))
 
     return dataset
 

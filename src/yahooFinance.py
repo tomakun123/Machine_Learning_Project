@@ -3,28 +3,32 @@ import pandas as pd
 
 import yfinance as yf
 
+# Datasets/ lives in the project root, one level above src/
+DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Datasets")
+
+
 # Pandas reads Ticker and date as data without multi_level_index=False
 
 def download_data():
     # data for AIQ (Global X Artificial Intelligence & Technology ETF)
     aiq = yf.download('AIQ', start="2018-05-16", end="2026-11-10", interval='1d', multi_level_index=False) 
-    if "AIQ.csv" not in os.listdir("Datasets/"):
-        aiq.to_csv("Datasets/AIQ.csv")
+    if "AIQ.csv" not in os.listdir(DATA_DIR):
+        aiq.to_csv(os.path.join(DATA_DIR, "AIQ.csv"))
 
     # data for QQQ (Invesco QQQ Trust)
     qqq = yf.download('QQQ', start="2018-01-16", end="2026-11-10", interval='1d', multi_level_index=False)
-    if "QQQ.csv" not in os.listdir("Datasets/"):
-        qqq.to_csv("Datasets/QQQ.csv")
+    if "QQQ.csv" not in os.listdir(DATA_DIR):
+        qqq.to_csv(os.path.join(DATA_DIR, "QQQ.csv"))
 
     # data for VIX (CBOE Volatility Index)
     vix = yf.download('^VIX', start="2018-01-16", end="2026-11-10", interval='1d', multi_level_index=False)
-    if "VIX.csv" not in os.listdir("Datasets/"):
-        vix.to_csv("Datasets/VIX.csv")
+    if "VIX.csv" not in os.listdir(DATA_DIR):
+        vix.to_csv(os.path.join(DATA_DIR, "VIX.csv"))
 
     # data for SMH (VanEck Semiconductor ETF)
     smh = yf.download('SMH', start="2018-01-16", end="2026-11-10", interval='1d', multi_level_index=False)
-    if "SMH.csv" not in os.listdir("Datasets/"):
-        smh.to_csv("Datasets/SMH.csv")
+    if "SMH.csv" not in os.listdir(DATA_DIR):
+        smh.to_csv(os.path.join(DATA_DIR, "SMH.csv"))
 
     print(
         "AIQ Overview and DataFrame Head:\n",
