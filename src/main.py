@@ -1,6 +1,6 @@
 from yahooFinance import download_data
 from featureCreation import feature_creation
-from data_preprocessing import preprocessing
+from dataPreprocessing import preprocessing
 
 def main():
 
