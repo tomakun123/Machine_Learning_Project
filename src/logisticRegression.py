@@ -1,4 +1,3 @@
-import numpy as np
 import pandas as pd
 import os
 from sklearn.linear_model import LogisticRegression
@@ -32,7 +31,6 @@ C_values = [0.001, 0.01, 0.1, 1, 10, 100]  # strong regularization --> weak regu
 
 SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 RESULTS_DIR = os.path.join(SRC_DIR, "Results")
-FIG_DIR = os.path.join(SRC_DIR, "Figures")
 
 def run_logistic_regression(X_train, y_train, X_validate, y_validate):
 
@@ -68,22 +66,22 @@ def run_logistic_regression(X_train, y_train, X_validate, y_validate):
                 "Val Predicted Up (%)": scores.loc["Validate", "Predicted up (%)"],
             })
 
-            results = pd.DataFrame(rows)
+    results = pd.DataFrame(rows)
 
-            ### Save the table for the write-up ###
-            os.makedirs(RESULTS_DIR, exist_ok=True)
-            results.to_csv(os.path.join(RESULTS_DIR, "logistic_regression_results.csv"), index=False)
+    ### Save the table for the write-up ###
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    results.to_csv(os.path.join(RESULTS_DIR, "logistic_regression_results.csv"), index=False)
 
-            pd.set_option("display.max_columns", None)
-            pd.set_option("display.width", 200)
-            print(results)
+    pd.set_option("display.max_columns", None)
+    pd.set_option("display.width", 200)
+    print(results)
 
-            ### Best model by VALIDATION accuracy (never test) ###
-            best = results.loc[results["Val Accuracy"].idxmax()]
-            print("\nBest logistic regression model (by validation accuracy):")
-            print(best)
+    ### Best model by VALIDATION accuracy (never test) ###
+    best = results.loc[results["Val Accuracy"].idxmax()]
+    print("\nBest logistic regression model (by validation accuracy):")
+    print(best)
 
-            return results
+    return results
 
 ### Self-test: run logistic regression on its own ###
 if __name__ == "__main__":

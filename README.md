@@ -240,15 +240,15 @@ In summary, each bar is a representation of: when this feature was in a given 10
 | Test | 2025-01-02 to 2026-11-05 | 463 | held back |
  
 - **Fixed validation year vs k-fold** --> shuffled k-fold would've mixed future days into training becoming a sort of "seeing into the future", so we opted to use one later year as validation instead
-- **Test set is never used for training or tuning** --> every model is trained on train and scored on train + validation only --> train set is used once on the final selection model only
+- **Test set is never used for training or tuning** --> every model is trained on train and scored on train + validation only --> test set is used once on the final selection model only
 - **baseline to beat** --> validation accuracy is **54.76%** (always guessing "up")
 
 #### Metrics ####
 **class 1 (next day up) as the positive class**
-    - accuracy  -->
+    - accuracy  --> % of all days predicted correctly
     - precision --> of all predicted up days, how many actually went up
     - recall    --> of all up days, how many did the model catch
-    - F1        --> 
+    - F1        --> balance of precision and recall
 
 #### Feature Transformations ####
 **Same 3 transformations for each method + base models**
@@ -288,11 +288,13 @@ In summary, each bar is a representation of: when this feature was in a given 10
 | Validation | 55.56% | 57.39% | 73.19% | 64.33% | 69.8% |
 
 - Train and validation accuracy are almost the same, and both are barely above the always-up rate --> **high bias (underfitting)** (or little to no linear signal)
-- 1D_Return (-0.28), VIX_Level (+0.18), 20D_Volatility (-0.18) are the largest coefficients --> slightly shows when these are up, the next day is up
+- 1D_Return (−0.28): a big up day today makes up tomorrow slightly less likely (mean reversion)
+- VIX_Level (+0.18): higher fear today makes up tomorrow slightly more likely
+- 20D_Volatility (−0.18): recent turbulence makes up slightly less likely.
 
 **Decisions this led to**
 - High bias --> add model complexity with **polynomial features** (degree 2, then degree 3)
-- Collinear features --> try **PCA** as 3rd transformation
+- Collinear features --> Coefficients aren't reliable alone --> 1D_Return, QQQ_1D_Return, SMH_1D_Return have high correlation (r=0.87-0.93) --> model can split weight between them arbitrarily --> try **PCA** as 3rd transformation to fit these into 1 feature
 - Use `max_iter=5000` so every model converges (no convergence warnings in any of the 24 runs)
 
 #### Results (24 models) ####
@@ -357,7 +359,7 @@ Full table (with train precision / recall / F1): `src/Results/logistic_regressio
 
 **pca (9 features)**
 - Best validation result overall --> **57.14% at C = 0.1**
-- Train accuracy (54.4%) is slightly below base model training and validation rate --> no sign of overfitting
+- Train accuracy (54.4%) is slightly below base model training (54.6%) and its own validation rate (57.1%) --> no sign of overfitting
 - Removing redundant dimensions made the model simpler and more stable --> reduces extra noise
 
 **Precision / recall**
@@ -369,7 +371,7 @@ Full table (with train precision / recall / F1): `src/Results/logistic_regressio
 #### Takeaways ####
  
 - **Best logistic regression model: PCA, C = 0.1 --> 57.14% validation accuracy** (vs 54.76% always-up)
-- Standard error is of accuracy near 55% is ~3.1, so the increased 2.4 percentage points accuracy is within the noise
+- Standard error of accuracy near 55% on 252 days is ~3.1 points, so the increased 2.4 percentage points accuracy is within the noise
 - Best PCA model predicts up on 89.7% of days --> close to base model (100% up) even with changes
 - No logistic regression setup reliably beats the always-up baseline --> consistent with EDA (no feature had a significant relationship with next-day direction)
 - Bias / variance summary:
@@ -378,4 +380,3 @@ Full table (with train precision / recall / F1): `src/Results/logistic_regressio
   - Strong regularization fixes the variance but pushes the model back toward always guessing up
  
  ### Model 2: Support Vector Machine ###
- 
