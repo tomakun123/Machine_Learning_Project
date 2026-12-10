@@ -245,13 +245,15 @@ In summary, each bar is a representation of: when this feature was in a given 10
 
 #### Metrics ####
 **class 1 (next day up) as the positive class**
-    - accuracy  --> % of all days predicted correctly
-    - precision --> of all predicted up days, how many actually went up
-    - recall    --> of all up days, how many did the model catch
-    - F1        --> balance of precision and recall
+- accuracy  --> % of all days predicted correctly
+- precision --> of all predicted up days, how many actually went up
+- recall    --> of all up days, how many did the model catch
+- F1        --> balance of precision and recall
 
 #### Feature Transformations ####
 **Same 3 transformations for each method + base models**
+
+Note: Scaling counts as preprocessing, not as one of the 3 transformations
 
 | Transformation | Features | Why (from EDA + baselines) |
 |---|---|---|
@@ -336,7 +338,7 @@ Full table (with train precision / recall / F1): `src/Results/logistic_regressio
 #### Understanding the results ####
  
 **Very strong regularization (C = 0.001)**
-- None and pca predict "up" on **100%** of days --> accuracy equals the always-up rate exactly (base model)
+- None and pca predict "up" on **100%** of days --> accuracy equals the always-up rate exactly
 - C that small shrinks every weight to almost 0, so only the intercept is left --> intercept just encodes "up is more common" so always chooses up
 - Too much regularization --> maximum bias --> model ignores features entirely
 
@@ -351,7 +353,7 @@ Full table (with train precision / recall / F1): `src/Results/logistic_regressio
 - Only the most regularized version (C = 0.001) generalizes --> train and validation are equal at 56.4% --> slightly above the baseline
 
 **poly_3 (559 features)**
-- Obviously overfitting --> train accuracy climbs from 60.3% to 82.9% | validation drops to 49.2% (worse than base model)
+- Obviously overfitting --> train accuracy climbs from 60.3% to 82.9% | validation drops to 49.2% (worse than the always-up baseline)
 - C = 0.01 (strong regularization) --> validation is 56.4% (2nd best result)
 - More complexity + strong regularization can still generalize
 - More complexity + weak regularization memorizes training data (overfits)
@@ -359,20 +361,20 @@ Full table (with train precision / recall / F1): `src/Results/logistic_regressio
 
 **pca (9 features)**
 - Best validation result overall --> **57.14% at C = 0.1**
-- Train accuracy (54.4%) is slightly below base model training (54.6%) and its own validation rate (57.1%) --> no sign of overfitting
+- Train accuracy (54.4%) is slightly below the training always-up rate (54.6%) and its own validation accuracy (57.1%) --> no sign of overfitting
 - Removing redundant dimensions made the model simpler and more stable --> reduces extra noise
 
 **Precision / recall**
 - Recall and "% predicted up" move with C --> 
     - Strong regularization predicts up (almost) every day --> recall ~100% | precision ~base rate 
     - Weaker regularization + more features --> model predicts down more often (poly_3 at C = 100 predicts up only 56% of days) --> extra down calls are mostly wrong (precision does not improve (53.5%))
-- Validation precision never goes far above ~57% --> model is never far off from base model (no reliable model yet)
+- Validation precision never goes far above ~57% --> model is never far off from the always-up baselin (no reliable model yet)
 
 #### Takeaways ####
  
 - **Best logistic regression model: PCA, C = 0.1 --> 57.14% validation accuracy** (vs 54.76% always-up)
 - Standard error of accuracy near 55% on 252 days is ~3.1 points, so the increased 2.4 percentage points accuracy is within the noise
-- Best PCA model predicts up on 89.7% of days --> close to base model (100% up) even with changes
+- Best PCA model predicts up on 89.7% of days --> close to always-up baseline (100% up) even with changes
 - No logistic regression setup reliably beats the always-up baseline --> consistent with EDA (no feature had a significant relationship with next-day direction)
 - Bias / variance summary:
   - none / pca --> low variance (train ≈ validation) --> limited by bias or lack of signal --> underfitting
