@@ -1,16 +1,16 @@
-# Machine_Learning_Project
+# Machine_Learning_Project #
 
-## Overview of project
+## Overview of project ##
 We'll build our own dataset of daily data for the Global X Artificial Intelligence & Technology ETF (AIQ) from 2018 to now, using 13 features: AIQ's own price behavior, market indicators like the VIX and QQQ (Nasdaq), and an AI-sector signal (SMH). We'll then train logistic regression, an SVM, and a neural network to predict whether AIQ closes green or red the next trading day.
 
-## Dataset
+## Dataset ##
 
 In order to actually retrieve the datasets, we are using yfinance, the API directly connecting to Yahoo Finance.
 
 src/yahooFinance.py --> used to pull raw data for AIQ, QQQ, SMH, VIX
 src/featureCreation.py --> creates features from csv datasets
 
-### Features
+### Features ###
 **AIQ's own behavior**
 1. 1-day return (today's move)
 2. 5-day return (short-term momentum)
@@ -30,16 +30,16 @@ src/featureCreation.py --> creates features from csv datasets
 **AI-sector signal** 
 13. SMH 1-day return (semiconductors)
 
-### Target
+### Target ###
 1 if AIQ's close on the next trading day is above today's close, else 0.
 
 ---
 
-## A. Abstract
+## A. Abstract ##
 
-## B. Introduction
+## B. Introduction ##
 
-### The Dataset
+### The Dataset ###
 
 **Source.** We built this dataset ourselves; it isn't a pre-packaged dataset from Kaggle or the UCI repository. All raw data comes from **Yahoo Finance**, which we access in Python through the open-source `yfinance` library (`src/yahooFinance.py`). We downloaded daily OHLCV (Open, High, Low, Close, Volume) price history for four tickers:
 
@@ -89,7 +89,7 @@ Closing prices are auto-adjusted for splits and dividends, so returns calculated
 
 The classes are slightly imbalanced: **1,140 up days (54.8%)** and **942 down days (45.2%)**. Our models therefore need to beat a **54.8% accuracy baseline**, which is what you'd get by always guessing "up". We also report metrics beyond plain accuracy.
 
-### The Machine-Learning Task
+### The Machine-Learning Task ##
 
 **What we are predicting.** This is a **supervised binary classification** problem. Using only information available at today's close, we predict whether AIQ will close **higher (1) or lower (0) on the next trading day**. We will train and compare three models of increasing flexibility:
 
@@ -107,8 +107,7 @@ Stock data is ordered in time, so we will split it **chronologically**: we train
 4. **It spans very different market regimes.** The 2018–2026 window includes the 2018 sell-off, the COVID-19 crash and recovery in 2020, the 2022 bear market, and the AI boom that followed. A model has to generalize across all of these rather than memorize one environment.
 5. **It has practical value.** Short-term direction forecasts feed into trading strategies, hedging decisions and risk management. Even a small, consistent edge, combined with careful evaluation, is what quantitative finance is built on.
 
-
-## C. Exploratory & Unsupervised Analysis
+## C. Exploratory & Unsupervised Analysis ##
 
 ### Figures ###
 1. correlation_matrix.png
@@ -116,7 +115,7 @@ Stock data is ordered in time, so we will split it **chronologically**: we train
 3. features_by_target
 4. up_rate_by_decile
 
-#### Correlation Matrix Findings
+#### Correlation Matrix Findings ####
 
 **How to read the matrix**
 Each cell is the Pearson correlation (r) between two variables, ranging from -1 to +1.
@@ -154,7 +153,7 @@ Each cell is the Pearson correlation (r) between two variables, ranging from -1 
 - **Redundancy** --> L2 regularization in logistic regression (and/or replace AIQ's 1-day return with its excess return over QQQ, or use PCA)
 - **No linear signal** --> expect results near 54.8% baseline (found in target balance) --> try nonlinear models (RBF SVM, neural net), since Pearson only detects straight-line relationships
 
-#### Feature Distributions
+#### Feature Distributions ####
 **Bell-shaped vs skewed**
 - Bell-shaped (symmetric) --> values cluster in the middle, thin out evenly on both sides, extremes are rare (minimal outliers)
 - Skewed --> values pile up on one side with a long tail on the other
@@ -180,7 +179,7 @@ Each cell is the Pearson correlation (r) between two variables, ranging from -1 
     --> IMPORTANT: standardizing changes scale, NOT shape, which is why steps 1-2 come first
 4. No resampling --> no need to change how many examples each class has since data is relatively balanced (1140 up, 942 down), and creates the baseline for us, as well as each day being important
 
-#### Features By Target
+#### Features By Target ####
 **How to read it**
 - each panel splits days by what happened **next**: before an Up day (blue) vs before a Down day (orange); dashed = class mean
 - If feature is predictive --> two curves would be separated
@@ -196,7 +195,7 @@ Each cell is the Pearson correlation (r) between two variables, ranging from -1 
 - No single feature separates the classes --> any signal must come from feature *combinations*, which opens the discussion to nonlinear models (RBF SVM, neural net) even more
 - Keep all features (none stand out to keep or drop based on this figure) --> results will probabilty stay close to baseline of 54.8%
 
-#### Up Rate By Decile
+#### Up Rate By Decile ####
 **How to read it**
 1. Sort all 2,082 days by that feature's value, lowest to highest.
 2. Split them into 10 equal groups called deciles, about 208 days each.
@@ -226,9 +225,9 @@ In summary, each bar is a representation of: when this feature was in a given 10
   - IMPORTANT: preprocessing makes features usable but cannot create signal
 - Any signal must come from feature combinations (as shown in other graphs as well) 
 
-## D. Supervised Modeling
+## D. Supervised Modeling ##
 
-### Setup (applies to all three models)
+### Setup (applies to all three models) ###
  
 #### Data splits #### 
 
@@ -268,7 +267,7 @@ In summary, each bar is a representation of: when this feature was in a given 10
     - PC1 (39.1%) --> same-day market move + short-term momentum: AIQ / QQQ / SMH 1-day returns, up-day streak, 5-day return (VIX change negative)
     - For more PCA details visit [PCA.md](PCA.md)
 
-#### Regularization values #### (6 per transformation)
+#### Regularization values (6 per transformation) #### 
  
 | Model | Parameter | Values | Direction |
 |---|---|---|---|
@@ -281,3 +280,102 @@ In summary, each bar is a representation of: when this feature was in a given 10
 **Total** --> 3 models x 4 feature sets x 6 regularization values = **72 models**
 
 ### Model 1: Logistic Regression ###
+
+#### Base Model ####
+| Split | Accuracy | Precision | Recall | F1 | Predicted up |
+|---|---|---|---|---|---|
+| Train | 56.18% | 56.46% | 86.06% | 68.19% | 83.2% |
+| Validation | 55.56% | 57.39% | 73.19% | 64.33% | 69.8% |
+
+- Train and validation accuracy are almost the same, and both are barely above the always-up rate --> **high bias (underfitting)** (or little to no linear signal)
+- 1D_Return (-0.28), VIX_Level (+0.18), 20D_Volatility (-0.18) are the largest coefficients --> slightly shows when these are up, the next day is up
+
+**Decisions this led to**
+- High bias --> add model complexity with **polynomial features** (degree 2, then degree 3)
+- Collinear features --> try **PCA** as 3rd transformation
+- Use `max_iter=5000` so every model converges (no convergence warnings in any of the 24 runs)
+
+#### Results (24 models) ####
+ 
+Val = 2024 validation year. Always-up accuracy on validation = **54.76%**.
+| Transformation | C | Train Acc | Val Acc | Val Precision | Val Recall | Val Predicted Up |
+|---|---|---|---|---|---|---|
+| none | 0.001 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| none | 0.01 | 55.38% | 55.16% | 55.14% | 97.10% | 96.4% |
+| none | 0.1 | 55.52% | 53.17% | 55.32% | 75.36% | 74.6% |
+| none | 1 | 56.25% | 55.56% | 57.39% | 73.19% | 69.8% |
+| none | 10 | 56.18% | 55.56% | 57.39% | 73.19% | 69.8% |
+| none | 100 | 56.11% | 55.56% | 57.39% | 73.19% | 69.8% |
+| poly_2 | 0.001 | 56.40% | 56.35% | 56.03% | 94.20% | 92.1% |
+| poly_2 | 0.01 | 58.89% | 54.37% | 55.78% | 80.43% | 79.0% |
+| poly_2 | 0.1 | 61.08% | 53.57% | 56.21% | 68.84% | 67.1% |
+| poly_2 | 1 | 61.38% | 51.98% | 55.28% | 64.49% | 63.9% |
+| poly_2 | 10 | 61.45% | 51.59% | 55.06% | 63.04% | 62.7% |
+| poly_2 | 100 | 61.52% | 51.59% | 55.06% | 63.04% | 62.7% |
+| poly_3 | 0.001 | 60.28% | 55.95% | 55.74% | 94.93% | 93.3% |
+| poly_3 | 0.01 | 66.35% | 56.35% | 57.37% | 78.99% | 75.4% |
+| poly_3 | 0.1 | 71.84% | 51.59% | 55.00% | 63.77% | 63.5% |
+| poly_3 | 1 | 77.47% | 54.76% | 57.79% | 64.49% | 61.1% |
+| poly_3 | 10 | 80.18% | 49.21% | 53.42% | 56.52% | 57.9% |
+| poly_3 | 100 | 82.88% | 49.21% | 53.52% | 55.07% | 56.3% |
+| pca | 0.001 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| pca | 0.01 | 54.50% | 55.16% | 55.10% | 97.83% | 97.2% |
+| **pca** | **0.1** | **54.35%** | **57.14%** | **56.64%** | **92.75%** | **89.7%** |
+| pca | 1 | 54.21% | 55.95% | 56.05% | 90.58% | 88.5% |
+| pca | 10 | 54.13% | 55.95% | 56.05% | 90.58% | 88.5% |
+| pca | 100 | 54.13% | 55.95% | 56.05% | 90.58% | 88.5% |
+
+Full table (with train precision / recall / F1): `src/Results/logistic_regression_results.csv`
+ 
+ **Logistic regression vs C (regularization hyperparameter)**
+![Logistic regression accuracy vs C](src/Figures/logistic_regression_accuracy_vs_C.png)
+
+
+#### Understanding the results ####
+ 
+**Very strong regularization (C = 0.001)**
+- None and pca predict "up" on **100%** of days --> accuracy equals the always-up rate exactly (base model)
+- C that small shrinks every weight to almost 0, so only the intercept is left --> intercept just encodes "up is more common" so always chooses up
+- Too much regularization --> maximum bias --> model ignores features entirely
+
+**none/base model (13 features)**
+- Train ~56% | validation ~55 to 56% | nearly flat once C >= 1
+- Small gap between train and validation at every C --> not overfitting, but instead the model is limited by bias/lack of linear signal
+- Regularization barely matters here because the model is already simple
+
+**poly_2 (104 features)**
+- As C grows --> train accuracy rises (56.4% --> 61.5%) | validation accuracy falls (56.4% --> 51.6%)
+- overfitting --> extra interaction terms fit noise in the training years that don't repeat in 2024 (validation set)
+- Only the most regularized version (C = 0.001) generalizes --> train and validation are equal at 56.4% --> slightly above the baseline
+
+**poly_3 (559 features)**
+- Obviously overfitting --> train accuracy climbs from 60.3% to 82.9% | validation drops to 49.2% (worse than base model)
+- C = 0.01 (strong regularization) --> validation is 56.4% (2nd best result)
+- More complexity + strong regularization can still generalize
+- More complexity + weak regularization memorizes training data (overfits)
+- Supports EDA conclusion: adding feature combinations raises training accuracy but not validation accuracy --> fits noise not general structure
+
+**pca (9 features)**
+- Best validation result overall --> **57.14% at C = 0.1**
+- Train accuracy (54.4%) is slightly below base model training and validation rate --> no sign of overfitting
+- Removing redundant dimensions made the model simpler and more stable --> reduces extra noise
+
+**Precision / recall**
+- Recall and "% predicted up" move with C --> 
+    - Strong regularization predicts up (almost) every day --> recall ~100% | precision ~base rate 
+    - Weaker regularization + more features --> model predicts down more often (poly_3 at C = 100 predicts up only 56% of days) --> extra down calls are mostly wrong (precision does not improve (53.5%))
+- Validation precision never goes far above ~57% --> model is never far off from base model (no reliable model yet)
+
+#### Takeaways ####
+ 
+- **Best logistic regression model: PCA, C = 0.1 --> 57.14% validation accuracy** (vs 54.76% always-up)
+- Standard error is of accuracy near 55% is ~3.1, so the increased 2.4 percentage points accuracy is within the noise
+- Best PCA model predicts up on 89.7% of days --> close to base model (100% up) even with changes
+- No logistic regression setup reliably beats the always-up baseline --> consistent with EDA (no feature had a significant relationship with next-day direction)
+- Bias / variance summary:
+  - none / pca --> low variance (train ≈ validation) --> limited by bias or lack of signal --> underfitting
+  - poly_2 / poly_3 with weak regularization --> high variance (big train / validation gap) --> overfitting
+  - Strong regularization fixes the variance but pushes the model back toward always guessing up
+ 
+ ### Model 2: Support Vector Machine ###
+ 
