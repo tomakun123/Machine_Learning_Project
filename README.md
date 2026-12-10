@@ -225,3 +225,59 @@ In summary, each bar is a representation of: when this feature was in a given 10
 - Preprocessing unchanged --> deciles are rank-based, and log/clip/standardize preserve rank order (done in preprocessing)
   - IMPORTANT: preprocessing makes features usable but cannot create signal
 - Any signal must come from feature combinations (as shown in other graphs as well) 
+
+## D. Supervised Modeling
+
+### Setup (applies to all three models)
+ 
+#### Data splits #### 
+
+**chronological, no shuffling, since stock data is ordered in time**
+ 
+| Split | Dates | Rows | Always-up accuracy |
+|---|---|---|---|
+| Train | 2018-07-26 to 2023-12-29 | 1,367 | 54.57% |
+| Validation | 2024-01-02 to 2024-12-31 | 252 | **54.76%** |
+| Test | 2025-01-02 to 2026-11-05 | 463 | held back |
+ 
+- **Fixed validation year vs k-fold** --> shuffled k-fold would've mixed future days into training becoming a sort of "seeing into the future", so we opted to use one later year as validation instead
+- **Test set is never used for training or tuning** --> every model is trained on train and scored on train + validation only --> train set is used once on the final selection model only
+- **baseline to beat** --> validation accuracy is **54.76%** (always guessing "up")
+
+#### Metrics ####
+**class 1 (next day up) as the positive class**
+    - accuracy  -->
+    - precision --> of all predicted up days, how many actually went up
+    - recall    --> of all up days, how many did the model catch
+    - F1        --> 
+
+#### Feature Transformations ####
+**Same 3 transformations for each method + base models**
+
+| Transformation | Features | Why (from EDA + baselines) |
+|---|---|---|
+| none | 13 | Base model: the preprocessed features as is |
+| poly_2 | 104 (13 originals + 13 squares + 78 pairwise products) | EDA showed no single feature predicts the target --> any signal must come from **feature combinations** (e.g., a down day means something different when VIX is high) |
+| poly_3 | 559 | Adds cubes and 3-way products --> more model complexity --> see how far complexity can go before variance takes over |
+| pca | 9 | The correlation matrix showed redundant groups (r up to 0.93) --> PCA turns them into uncorrelated components |
+
+- After `PolynomialFeatures` --> squares and products are no longer mean 0, std 1 --> **standardize again** | otherwise regularization would penalize them unevenly
+- Each transformation is fit on train only (inside a scikit-learn pipeline), then applied to validation so no leakage occurs
+
+**PCA details** --> kept **9 of 13 components** --> explains **96.0%** of the variance (we were looking for at least 95%)
+    - PC1 (39.1%) --> same-day market move + short-term momentum: AIQ / QQQ / SMH 1-day returns, up-day streak, 5-day return (VIX change negative)
+    - For more PCA details visit [PCA.md](PCA.md)
+
+#### Regularization values #### (6 per transformation)
+ 
+| Model | Parameter | Values | Direction |
+|---|---|---|---|
+| Logistic regression | C = 1/λ (L2) | 0.001, 0.01, 0.1, 1, 10, 100 | smaller C = stronger regularization |
+| SVM | C | 0.001, 0.01, 0.1, 1, 10, 100 | smaller C = stronger regularization |
+| Neural network | alpha (L2) | 0.0001, 0.001, 0.01, 0.1, 1, 10 | larger alpha = stronger regularization |
+
+- Values are spaced by factors of 10 so it covers weak levels of regularization and strong levels of regularization (and the inbetween)
+
+**Total** --> 3 models x 4 feature sets x 6 regularization values = **72 models**
+
+### Model 1: Logistic Regression ###
