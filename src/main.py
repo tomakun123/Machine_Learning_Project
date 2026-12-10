@@ -24,4 +24,27 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from main import main
+    import pandas as pd
+    from logisticRegression import run_logistic_regression
+    from plotting import plot_accuracy_vs_regularization, plot_model_comparison
+    '''
+    Runs the whole project in order:
+        1. Build and preprocess the data ONCE --> every model uses the exact same splits
+        2. Section D: train every model (each returns its results table)
+        3. Section E / F: plots from plotting.py
+    '''
+
+    # validation accuracy of always guessing up (base model)
+    X_train, X_validate, X_test, y_train, y_validate, y_test = main()
+    baseline = y_validate.mean()
+
+    ### Section D: models ###
+    logreg_results = run_logistic_regression(X_train, y_train, X_validate, y_validate)
+
+    ### Section E: accuracy vs regularization, one figure per model ###
+    plot_accuracy_vs_regularization(logreg_results, baseline)
+
+    ### Section F: compare every model in one chart ###
+    all_results = pd.concat([logreg_results], ignore_index=True)  # add svm_results, mlp_results here later
+    plot_model_comparison(all_results, baseline)

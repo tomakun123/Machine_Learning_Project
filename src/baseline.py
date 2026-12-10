@@ -9,29 +9,9 @@ from sklearn.neural_network import MLPClassifier
 from sklearn.svm import SVC
 
 from main import main
+from transformations import evaluate
 
 FIG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Figures")
-
-
-def evaluate(model, X_train, y_train, X_validate, y_validate):
-    '''
-    Accuracy, precision, recall and F1 on train and validation (class 1 = next day up)
-    --> reusable for every model in the regularization / transformation sweeps
-    '''
-    rows = []
-    for split, X_split, y_true in [("Train", X_train, y_train), ("Validate", X_validate, y_validate)]:
-        y_hat = model.predict(X_split)
-        prec, recall, f1, _ = precision_recall_fscore_support(y_true, y_hat, average='binary')
-        rows.append({
-            "Split": split,
-            "Accuracy": accuracy_score(y_true, y_hat),
-            "Precision": prec,
-            "Recall": recall,
-            "F1": f1,
-            "Predicted up (%)": 100 * y_hat.mean(),
-            "Baseline accuracy (always up)": y_true.mean(),
-        })
-    return pd.DataFrame(rows).set_index("Split").round(4)
 
 
 def print_coefficients(model, feature_names):

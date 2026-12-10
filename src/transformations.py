@@ -1,9 +1,9 @@
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 
-# self-test only
-from sklearn.pipeline import make_pipeline
-from main import main
+# Evaluate function
+import pandas as pd
+from sklearn.metrics import accuracy_score, precision_recall_fscore_support
 
 '''
 This file covers the transformations that are going to be used for each of the models
@@ -29,8 +29,32 @@ def get_transformation(name):
     else:
         raise ValueError(f"Unknown transformation: {name}")
 
+def evaluate(model, X_train, y_train, X_validate, y_validate):
+    '''
+    Returns --> Accuracy | precision | recall | F1 --> DataFrame object using train and validation data
+        
+    Note: X_test / y_test are never passed in here, test is only scored once on the final model
+    '''
+    rows = []
+    for split, X_split, y_true in [("Train", X_train, y_train), ("Validate", X_validate, y_validate)]:
+        y_hat = model.predict(X_split)  # pipeline applies the fitted transformation first, then predicts
+        prec, recall, f1, _ = precision_recall_fscore_support(y_true, y_hat, average='binary')
+        rows.append({
+            "Split": split,
+            "Accuracy": accuracy_score(y_true, y_hat),
+            "Precision": prec,
+            "Recall": recall,
+            "F1": f1,
+            "Predicted up (%)": 100 * y_hat.mean(),
+            "Baseline accuracy (always up)": y_true.mean(),
+        })
+    return pd.DataFrame(rows).set_index("Split").round(4)
+
 ### Self-test: fit each transformation on X_train and check the output shape ###
 if __name__ == "__main__":
+    # self-test only
+    from sklearn.pipeline import make_pipeline
+    from main import main
 
     X_train, X_validate, X_test, y_train, y_validate, y_test = main()
 
@@ -50,3 +74,4 @@ if __name__ == "__main__":
             print("  Components kept:", pca.n_components_)
             print("  Variance explained by each:", pca.explained_variance_ratio_.round(3))
             print("  Total variance explained:", round(pca.explained_variance_ratio_.sum(), 3))
+
