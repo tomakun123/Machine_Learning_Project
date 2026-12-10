@@ -24,7 +24,6 @@ def main():
 
 
 if __name__ == "__main__":
-    from main import main
     import pandas as pd
     from logisticRegression import run_logistic_regression
     from plotting import plot_accuracy_vs_regularization, plot_model_comparison

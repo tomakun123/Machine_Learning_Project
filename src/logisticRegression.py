@@ -35,8 +35,6 @@ RESULTS_DIR = os.path.join(SRC_DIR, "Results")
 FIG_DIR = os.path.join(SRC_DIR, "Figures")
 
 def run_logistic_regression(X_train, y_train, X_validate, y_validate):
-    ### Retrieve dataset from main ###
-    X_train, X_validate, X_test, y_train, y_validate, y_test = main()
 
     rows = []  # one row per model
 
