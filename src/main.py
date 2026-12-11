@@ -26,6 +26,7 @@ def main():
 if __name__ == "__main__":
     import pandas as pd
     from logisticRegression import run_logistic_regression
+    from svm import run_svm
     from plotting import plot_accuracy_vs_regularization, plot_model_comparison
     '''
     Runs the whole project in order:
@@ -41,9 +42,15 @@ if __name__ == "__main__":
     ### Section D: models ###
     logreg_results = run_logistic_regression(X_train, y_train, X_validate, y_validate)
 
+    svm_results = run_svm(X_train, y_train, X_validate, y_validate)
+
     ### Section E: accuracy vs regularization, one figure per model ###
-    plot_accuracy_vs_regularization(logreg_results, baseline)
+    plot_accuracy_vs_regularization(logreg_results, baseline) # logistic regression
+    plot_accuracy_vs_regularization(svm_results, baseline) # SVM
 
     ### Section F: compare every model in one chart ###
-    all_results = pd.concat([logreg_results], ignore_index=True)  # add svm_results, mlp_results here later
+    all_results = pd.concat([
+        logreg_results, 
+        svm_results
+        ], ignore_index=True)  # add mlp_results here later
     plot_model_comparison(all_results, baseline)
