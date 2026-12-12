@@ -25,10 +25,14 @@ def main():
 
 if __name__ == "__main__":
     import pandas as pd
+    from sklearn.decomposition import PCA
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+
     from logisticRegression import run_logistic_regression
     from svm import run_svm
     from NN import run_nn
-    from plotting import plot_accuracy_vs_regularization, plot_model_comparison
+    from plotting import plot_accuracy_vs_regularization, plot_model_comparison, plot_confusion_matrix
     '''
     Runs the whole project in order:
         1. Build and preprocess the data ONCE --> every model uses the exact same splits
@@ -57,3 +61,10 @@ if __name__ == "__main__":
         nn_results
         ], ignore_index=True)  # add mlp_results here later
     plot_model_comparison(all_results, baseline)
+
+    ### Section F: final model (best validation accuracy of all 72) --> test set used ONCE, here ###
+    final_model = make_pipeline(PCA(n_components=0.95), LogisticRegression(C=0.1, max_iter=5000))
+    final_model.fit(X_train, y_train)
+    plot_confusion_matrix(y_test, final_model.predict(X_test),
+                          title="Final model on the test set (2025 onward)",
+                          filename="final_model_confusion_matrix.png")
