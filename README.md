@@ -382,3 +382,74 @@ Full table (with train precision / recall / F1): `src/Results/logistic_regressio
   - Strong regularization fixes the variance but pushes the model back toward always guessing up
  
  ### Model 2: Support Vector Machine ###
+
+#### Setup ####
+- `SVC` uses an **RBF kernel** by default, but not only is that a transformation in itself, but we then wouldn't be able to tell which transformation caused a result (if stacked)
+- **Linear kernel** --> our 3 transformations stay the only feature maps, it matches the SVM base model, and the comparison with logistic regression stays fair
+- No `max_iter` cap (scikit-learn default = run until converged)
+    - This made the weak regularization stop on slower models and not let them fully converge
+
+#### Base Model ####
+**Linear kernel, C = 1, no transformation**
+ 
+| Split | Accuracy | Precision | Recall | F1 | Predicted up |
+|---|---|---|---|---|---|
+| Train | 54.57% | 54.57% | 100.00% | 70.61% | 100.0% |
+| Validation | 54.76% | 54.76% | 100.00% | 70.77% | 100.0% |
+ 
+- Predicts "up" on **100%** of days --> accuracy is exactly the always-up baseline on both train and validation
+- We found that there is no clean boundary between up and down days (94% of training days are support vectors)
+- Every coefficient is essentially 0 (largest |w| = 0.0003) and intercept at ~1 --> every day gets same score so everyday becomes up
+- **High bias (underfitting)** --> train and validation accuracy are both low and around the same (~54.6%)
+
+**Decisions this led to**
+- High bias --> add model complexity with **polynomial features** (degree 2, then degree 3), same as logistic regression
+- Correlated feature groups --> try **PCA** as the 3rd transformation
+- Sweep C from 0.001 to 100 to see if any amount of regularization changes the "always up" behavior
+
+#### Results (24 models) ####
+ 
+Val = 2024 validation year. Always-up accuracy on validation = **54.76%**.
+ 
+| Transformation | C | Train Acc | Val Acc | Val Precision | Val Recall | Val Predicted Up |
+|---|---|---|---|---|---|---|
+| none | 0.001 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| none | 0.01 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| none | 0.1 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| none | 1 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| none | 10 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| none | 100 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| poly_2 | 0.001 | 55.16% | 54.37% | 54.58% | 99.28% | 99.6% |
+| poly_2 | 0.01 | 58.38% | 54.76% | 55.22% | 92.03% | 91.3% |
+| poly_2 | 0.1 | 60.57% | 52.78% | 54.59% | 81.88% | 82.1% |
+| poly_2 | 1 | 63.13% | 53.17% | 55.26% | 76.09% | 75.4% |
+| poly_2 | 10 | 63.57% | 50.40% | 53.48% | 72.46% | 74.2% |
+| poly_2 | 100 | 63.94% | 50.79% | 53.76% | 72.46% | 73.8% |
+| **poly_3** | **0.001** | **58.52%** | **55.95%** | **55.47%** | **99.28%** | **98.0%** |
+| poly_3 | 0.01 | 65.54% | 55.95% | 56.16% | 89.13% | 86.9% |
+| poly_3 | 0.1 | 74.03% | 55.95% | 57.99% | 71.01% | 67.1% |
+| poly_3 | 1 | 80.83% | 50.40% | 54.09% | 62.32% | 63.1% |
+| poly_3 | 10 | 83.39% | 50.00% | 53.66% | 63.77% | 65.1% |
+| poly_3 | 100 | 86.98% | 50.00% | 53.95% | 59.42% | 60.3% |
+| pca | 0.001 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| pca | 0.01 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| pca | 0.1 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| pca | 1 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| pca | 10 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+| pca | 100 | 54.57% | 54.76% | 54.76% | 100.00% | 100.0% |
+ 
+Full table (with train precision / recall / F1): `src/Results/svm_results.csv`
+ 
+**SVM accuracy vs C (regularization hyperparameter)**
+![SVM accuracy vs C](src/Figures/svm_accuracy_vs_C.png)
+
+#### Takeaways ####
+ 
+- **Best SVM model --> poly_3, C = 0.001 --> 55.95% validation accuracy** (vs 54.76% always-up)
+- **Three settings tied at 55.95%** --> poly_3 at C = 0.001, 0.01, 0.1 --> chose **C = 0.001** since its the most regularized (simplest) model --> fits the training data the least (58.5% train vs 74.0% at C = 0.1) and is least likely to be overfitting
+- The best model predicts "up" on 98.0% of days
+- **SVM never beats logistic regression** 
+- Bias / variance summary:
+  - none / pca --> high bias: SVM collapses to always guessing up at every C
+  - poly_2 / poly_3 with weak regularization --> high variance (big train / validation gap) --> overfitting
+  - Strong regularization fixes variance but pushes model back towards always guessing up
