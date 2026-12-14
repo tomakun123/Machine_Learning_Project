@@ -1,0 +1,618 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{3em}
+
+\graphicspath{{figures/}}
+\captionsetup{font=small}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{CS-UY 4563: Machine Learning Final Project Written Report\\[0.5em]
+\large Predicting Next-Day Green/Red Closes of the AIQ ETF}
+\author{Thomas Motais De Narbonne \& Evan Dong}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This project uses binary classification with 3 methods (logistic regression, SVM, neural network) to predict whether the Global X Artificial Intelligence \& Technology ETF (AIQ) closes green or red on the next trading day, based on 13 features. We built the dataset ourselves from Yahoo Finance's daily data for AIQ, QQQ, the VIX, and SMH from July 2018 to November 2026. For each method, we trained the base model (no transformation) plus 3 transformations (polynomial degree 2, polynomial degree 3, and PCA), each at 6 regularization values, for 72 models in total. Using a chronological train, validation, and test split, the best model was logistic regression using PCA (9 principal components) with the regularization hyperparameter $C=0.1$. On the test set, it scored 52.9\% accuracy, below the 55.3\% majority-class baseline (always guessing up), so we did not find a model better than always guessing up. We conclude that, with any of our models, predicting the next day's close from these 13 features is close to a coin flip.
+\end{abstract}
+
+\newpage
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+
+\subsection{Dataset}
+
+To build our custom dataset [\href{https://github.com/tomakun123/Machine_Learning_Project/tree/main/Datasets}{Link To Dataset}] \cite{repo}, we pulled 4 datasets from the Yahoo Finance API (yfinance) \cite{yahoo, yfinance}: Global X Artificial Intelligence \& Technology ETF (AIQ, from May 2018 onward), QQQ (Nasdaq-100), SMH (VanEck Semiconductor ETF), and VIX (Cboe Volatility Index, or ``fear gauge''), each with its own role (Table~\ref{tab:tickers}). AIQ is the asset we predict, and most features come from its own price behavior. QQQ and VIX give context on the overall tech market, and SMH is our AI-sector signal, since AI companies depend on semiconductor makers.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{l L{5.2cm} L{6cm}}
+\toprule
+\textbf{Ticker} & \textbf{What it is} & \textbf{Why we use it} \\
+\midrule
+\textbf{AIQ} & Global X Artificial Intelligence \& Technology ETF & The asset we're trying to predict \\
+\textbf{QQQ} & Invesco QQQ Trust (tracks the Nasdaq-100) & Overall direction of the tech-heavy market \\
+\textbf{\textasciicircum VIX} & Cboe Volatility Index & The market's level of fear and expected volatility \\
+\textbf{SMH} & VanEck Semiconductor ETF & Signal from the AI hardware/chip sector that AI companies depend on \\
+\bottomrule
+\end{tabular}
+\caption{Tickers pulled from Yahoo Finance and their role in the model}
+\label{tab:tickers}
+\end{table}
+
+The raw AIQ history runs from 2018-05-16 to 2026-11-06 (2,132 trading days). The first 49 days were removed because the 50-day moving average (one of our features) needs 50 days of history before it can be calculated, and the last day was removed since it doesn't have a next day to compare to. This leaves our final dataset of 2,082 trading days (2018-07-26 to 2026-11-05) with 13 features and no missing values. Table~\ref{tab:features} lists the features. Each row of the dataset describes the market at the close of one trading day:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{L{2.6cm} l L{7.2cm}}
+\toprule
+\textbf{Group} & \textbf{Feature} & \textbf{Description} \\
+\midrule
+\multirow{9}{2.6cm}{\textit{AIQ's own price behavior (9)}}
+ & \textbf{1D\_Return} & \% change in AIQ's close from yesterday to today (the most recent move) \\
+ & \textbf{5D\_Return} & \% change over the past 5 trading days (short-term momentum) \\
+ & \textbf{20D\_Return} & \% change over the past 20 trading days (medium-term trend) \\
+ & \textbf{20D\_Volatility} & Standard deviation of daily returns over the past 20 days (calm vs.\ turbulent market) \\
+ & \textbf{Dist\_50D\_MA} & \% distance of today's close above or below its 50-day moving average (how ``stretched'' the price is) \\
+ & \textbf{Up\_Day\_Streak} & Signed count of consecutive up or down days (+3 = three green days in a row, $-2$ = two red days in a row) \\
+ & \textbf{Overnight\_Gap} & Today's open vs yesterday's close (news or sentiment from while the market was closed) \\
+ & \textbf{RSI} & 14-day Relative Strength Index, from 0 to 100 (above 70 = ``overbought'', below 30 = ``oversold'') \\
+ & \textbf{Rel\_Volume} & Today's volume divided by its 20-day average (conviction behind a move) \\
+\midrule
+\multirow{3}{2.6cm}{\textit{Broad market context (3)}}
+ & \textbf{QQQ\_1D\_Return} & Nasdaq-100 daily return (AIQ tends to move with the broader tech market) \\
+ & \textbf{VIX\_Level} & VIX closing value, the market's expected volatility over the next 30 days (``fear index'') \\
+ & \textbf{VIX\_1D\_Change} & Daily \% change in the VIX (sudden jumps in fear often come with sell-offs) \\
+\midrule
+\textit{AI-sector signal (1)} & \textbf{SMH\_1D\_Return} & Semiconductor ETF daily return (chipmakers like NVIDIA supply the hardware behind AI) \\
+\bottomrule
+\end{tabular}
+\caption{The 13 input features, grouped by the type of information they capture}
+\label{tab:features}
+\end{table}
+
+The target is 1 if AIQ's close on the next trading day is higher than today's close, and 0 otherwise. The dataset has 1,140 up days (54.8\%) and 942 down days (45.2\%), giving a majority-class baseline of 54.8\% (always guessing up).
+
+\subsection{Learning Task and Motivation}
+\label{sec:motivation}
+
+We set this project up as a supervised binary classification problem: using only information available at the current trading day's close, we predict whether AIQ will close higher (1) or lower (0) on the next trading day. We trained 3 models (Table~\ref{tab:models}), each with an untransformed version and 3 transformations (Section~\ref{sec:modeling}) at 6 regularization values, for 72 models in total.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{L{3cm} L{6.6cm} L{5.4cm}}
+\toprule
+\textbf{Model} & \textbf{How it works} & \textbf{Why we use it} \\
+\midrule
+\textbf{Logistic regression} & Fits a linear decision boundary. Its coefficients show which features push the prediction toward ``up'' or ``down'' & Simple, interpretable starting point (least flexible) \\
+\textbf{Support Vector Machine (SVM)} & Finds the maximum-margin decision boundary. With a linear kernel, that boundary is a flat hyperplane separating up days from down days & Compares a margin-based linear boundary against logistic regression \\
+\textbf{Neural network} & Multi-layer model that can learn complex interactions between features (e.g., the effect of RSI might depend on the VIX level) & Most flexible model, for signal that only shows up in combinations of features \\
+\bottomrule
+\end{tabular}
+\caption{The three models we train, in order of increasing flexibility}
+\label{tab:models}
+\end{table}
+
+We chose this project because of the hype around AI stocks. We wanted to test the efficient market hypothesis \cite{fama}, which in simple terms states: because millions of investors are constantly reacting to every piece of news, chart, and rumor, a stock's price already contains what everyone knows, and thus its next move can't be predicted from past information. Our goal was to see whether AIQ's daily moves were just noise or whether we could find a pattern (and hopefully make money). Always predicting up gives 54.8\% accuracy, so that is the baseline our models need to beat.
+
+%=====================================================================
+\section{Exploratory and Unsupervised Analysis}
+\label{sec:eda}
+%=====================================================================
+
+\subsection{Feature Distributions}
+\label{sec:distributions}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{feature_distributions.png}
+\caption{Distribution of each feature and the target class balance. Dashed line = mean. The x-axis is trimmed to the 0.5th to 99.5th percentile, but skew is computed on all data.}
+\label{fig:distributions}
+\end{figure}
+
+Of the 13 features in Figure~\ref{fig:distributions}, 7 are relatively bell-shaped (1D\_Return, 5D\_Return, 20D\_Return, Dist\_50D\_MA, RSI, QQQ\_1D\_Return, and SMH\_1D\_Return), 4 heavily right-skewed (Rel\_Volume, VIX\_Level, VIX\_1D\_Change, and 20D\_Volatility), 1 left-skewed (Overnight\_Gap), and 1 discrete (Up\_Day\_Streak). The bell-shaped features all have a $|\text{skew}|$ under 0.5, meaning most days cluster around the mean and extreme days are rare and spread evenly on both sides. The right-skewed features are the opposite: most days pile up on the low end, with a long tail of a few very large values. Rel\_Volume is the most extreme with a skew of 4.6, since most days trade close to their average volume, but a handful of days trade several times more. VIX\_Level, VIX\_1D\_Change, and 20D\_Volatility follow that same pattern since fear and volatility often stay low and spike only when sell-offs (sharp drops when many investors sell at once) happen. Overnight\_Gap looks bell-shaped but has a skew of $-2$, caused by one outlier during the COVID crash (cut off by the trimmed x-axis). Up\_Day\_Streak only takes whole-number values from $-8$ to $+14$, with almost no zeros, since nearly every day is either up or down.
+
+These features also vary in scale, with standard deviations ranging from 0.0067 (20D\_Volatility) to 16.3 (RSI). The last panel shows the class balance: 1,140 up days and 942 down days.
+
+\subsection{Relationships with Target}
+
+To check whether any single feature separates up days from down days, we split each feature's distribution by the next day's direction (Figure~\ref{fig:by_target}) and ran a t-test on each. The two curves almost completely overlap, and no feature was significant at the 5\% level (the closest was Overnight\_Gap, $p = 0.066$).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{features_by_target.png}
+\caption{Density of each feature before a next-day up day (blue) vs.\ a next-day down day (orange). Dashed lines = class means, with each panel's Welch's t-test p-value in the top right.}
+\label{fig:by_target}
+\end{figure}
+
+Since a t-test only compares averages, we also sorted each feature into deciles and plotted the percentage of up days in each (Figure~\ref{fig:deciles}) to look for nonlinear patterns. The up rate moves between 47.1\% and 61.5\% with no consistent trend, which matches what noise alone would produce (roughly $\pm 7$ points with 208 days per decile).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{up_rate_by_decile.png}
+\caption{Percentage of next days that closed up within each decile of each feature (1 = lowest values, 10 = highest). Dashed line = overall base rate (54.8\%).}
+\label{fig:deciles}
+\end{figure}
+
+\subsection{Correlation Matrix}
+
+In the correlation matrix (Figure~\ref{fig:corr}), every feature's correlation with the target falls between $-0.04$ and $+0.03$, so no single feature has a linear relationship with the next day's direction.
+
+The features, however, are strongly correlated with each other and form three redundant groups: same-day market move (1D\_Return, QQQ\_1D\_Return, and SMH\_1D\_Return, $r$ up to 0.93), medium-term trend (20D\_Return, Dist\_50D\_MA, and RSI, $r = 0.74$ to $0.87$), and volatility/fear (20D\_Volatility and VIX\_Level, $r = 0.68$). Correlated features carry mostly the same information, so we tried PCA and L2 regularization.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{correlation_matrix.png}
+\caption{Correlation matrix of the 13 features and the target (blue = negative, red = positive). Only the lower triangle is shown, since the matrix is symmetric.}
+\label{fig:corr}
+\end{figure}
+
+\subsection{Unsupervised Analysis (PCA)}
+
+We applied PCA to the 13 preprocessed training features, turning them into uncorrelated components ranked by how much of the variation they explain. The first three match the groups above: PC1 (39.1\%) captures today's market move, PC2 (21.8\%) a calm uptrend vs.\ a volatile sell-off, and PC3 (9.7\%) market fear. Keeping the fewest components that explain at least 95\% of the variation leaves 9 (96.0\%), which we use as the PCA transformation in Section~\ref{sec:modeling}.
+
+\subsection{Summary of Patterns}
+
+The features have plenty of structure among themselves (skew, different scales, redundant groups), but up and down days look almost identical on every feature (Figures~\ref{fig:by_target} to~\ref{fig:corr}). This fits the efficient market hypothesis (Section~\ref{sec:motivation}), and it meant any signal would have to come from combinations of features, which guided our choices in Section~\ref{sec:eda_choices}.
+
+%=====================================================================
+\section{Data Preprocessing}
+%=====================================================================
+
+\subsection{Missing Values}
+
+The missing values came from the first 49 days, where the 50-day moving average did not yet have enough history to be calculated, and the last row, which doesn't have a target since there is no next day to compare to. We removed these rows with \texttt{dropna()} in \href{https://github.com/tomakun123/Machine_Learning_Project/blob/main/src/featureCreation.py}{\texttt{featureCreation.py}} and used \texttt{isnull().sum()} to confirm no missing values remained. Since only these rows were affected, no imputation (filling in missing values) was needed.
+
+\subsection{Scaling and Skew Transformations}
+\label{sec:scaling}
+
+To reduce right skew, we log transformed four features: Rel\_Volume, VIX\_Level, VIX\_1D\_Change (using $\log(1+x)$, since it can be negative), and 20D\_Volatility. This pulls the long tail of large values closer to the rest. We then clipped every feature at the training set's 1st and 99th percentiles, which limits outliers (like the Overnight\_Gap COVID outlier) without deleting those days. Up\_Day\_Streak was instead clipped to $\pm 5$ (whole-number values only), for the same reason. Lastly, we used sklearn's \texttt{StandardScaler()} to give every feature a mean of 0 and a standard deviation of 1, since their standard deviations ranged from 0.0067 to 16.3 (seen in Section~\ref{sec:distributions}). Standardizing the data changes the features' scales, but not their overall shape \cite{gfg}, which is why log transformation and clipping went first. The clipping bounds and the scaler were fit on the training set only, then applied to the validation and test sets, so no data leakage (``seeing into the future'') occurs in training.
+
+\subsection{Train / Validation / Test Split}
+
+We decided on a time-based split: a training set (2018 to 2023), a validation set (2024), and a test set (2025 to 2026), as seen in Table~\ref{tab:splits} below. This works out to roughly 66\% / 12\% / 22\% of the 2,082 days.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{l l r l}
+\toprule
+\textbf{Split} & \textbf{Dates} & \textbf{Rows} & \textbf{Always-up accuracy} \\
+\midrule
+\textbf{Train} & 2018-07-26 to 2023-12-29 & 1,367 & 54.57\% \\
+\textbf{Validation} & 2024-01-02 to 2024-12-31 & 252 & 54.76\% \\
+\textbf{Test} & 2025-01-02 to 2026-11-05 & 463 & 55.3\% (held back until the end) \\
+\bottomrule
+\end{tabular}
+\caption{Chronological data splits and the always-up accuracy on each}
+\label{tab:splits}
+\end{table}
+
+We used a time-based split because a shuffled k-fold would let the model train on ``future'' days, which is data leakage. We used one fixed year (2024) as the validation set, so every model is validated on days that come after its training data. All 72 models were trained on the training set and compared using the validation set, while the test set was held back and used only once, on the final selected model. Table~\ref{tab:splits} also shows that the always-up accuracy stays between 54.6\% and 55.3\% across all three splits, so the class balance is consistent over time and the baseline to beat is about the same in each.
+
+\subsection{Class Imbalance}
+
+The dataset is mildly imbalanced: 54.8\% up days and 45.2\% down days. Because the imbalance is mild, we did not use a rebalancing technique, such as adding ``fake'' data points (oversampling) or removing real ones (undersampling), so the validation and test sets keep their real distribution. The near 50/50 split fits the idea that the market is close to a coin flip, with a slight lean toward up days since markets tend to rise over time. However, since always guessing up already reaches about 55\% accuracy, we also report precision, recall, F1, and the percentage of days each model predicts up, so a model that just guesses up every day does not look better than it is.
+
+\subsection{How EDA Guided Our Choices}
+\label{sec:eda_choices}
+
+Table~\ref{tab:eda_choices} shows how our observations in Section~\ref{sec:eda} led to each preprocessing and modeling choice:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{L{4.4cm} L{5cm} L{5.4cm}}
+\toprule
+\textbf{What EDA showed} & \textbf{Evidence} & \textbf{What we did} \\
+\midrule
+\textbf{4 features heavily right-skewed} & Figure~\ref{fig:distributions} (skew 1.81 to 4.60) & Log transforms (Section~\ref{sec:scaling}) \\
+\textbf{Extreme outliers, like the $-16.6$\% COVID gap} & Figure~\ref{fig:distributions} (Overnight\_Gap skew $-2.00$) & Clipping at the training set's 1st and 99th percentiles \\
+\textbf{Feature scales differ by over 1000x} & Figure~\ref{fig:distributions} (std from 0.0067 to 16.3) & StandardScaler, fit on training data only \\
+\textbf{No single feature predicts the target} & Figures~\ref{fig:by_target} and~\ref{fig:deciles}, target row of Figure~\ref{fig:corr} (all $|r| \leq 0.04$, all $p > 0.05$) & Polynomial degree 2 and 3 features, and a neural network \\
+\textbf{Three groups of highly correlated features} & Figure~\ref{fig:corr} ($r$ up to 0.93) & PCA (9 components, 96.0\% of variance) and L2 regularization \\
+\textbf{Mild class imbalance (54.8\% / 45.2\%)} & Figure~\ref{fig:distributions} & No rebalancing; report precision, recall, F1, and \% predicted up \\
+\bottomrule
+\end{tabular}
+\caption{How findings from the exploratory analysis guided preprocessing and modeling choices}
+\label{tab:eda_choices}
+\end{table}
+
+The first three rows cover preprocessing. A few extreme days in the skewed features would have dominated the models, so we used log transforms and clipping to reduce their effect first. We then standardized the data to change the features' scale and keep their shape. The last three rows cover modeling. No single feature had a linear or nonlinear relationship with next-day direction, so any signal would have to come from a combination of features. We therefore chose polynomial degree 2 and polynomial degree 3 feature transformations, increasing the model's complexity, as well as a neural network, which can learn combinations of features on its own. We also used Principal Component Analysis (PCA) to compress each redundant group into uncorrelated components, and added L2 regularization to keep the model from splitting weight unpredictably between features that carry the same information. Since EDA found no clear signal, we expected our models to land close to the 54.8\% baseline, and the results in Section~\ref{sec:modeling} confirm this.
+
+%=====================================================================
+\section{Supervised Modeling}
+\label{sec:modeling}
+%=====================================================================
+
+\subsection{Setup (Shared by All Three Models)}
+
+All 72 models run through the same scikit-learn pipeline \cite{sklearn} (transformation and model), fit on the training set only and scored on the training and validation sets, while the test set stays untouched.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{L{3.2cm} L{5cm} L{6.6cm}}
+\toprule
+\textbf{Transformation} & \textbf{Features} & \textbf{Why we tried it} \\
+\midrule
+\textbf{None} & 13 & The preprocessed features as is \\
+\textbf{Polynomial degree 2} & 104 (13 originals + 13 squares + 78 pairwise products) & EDA showed no single feature predicts the target, so try feature combinations \\
+\textbf{Polynomial degree 3} & 559 & Adds cubes and 3-way products to see how far complexity goes before overfitting \\
+\textbf{PCA} & 9 components (96.0\% of variance) & Compresses the three redundant feature groups ($r$ up to 0.93) \\
+\bottomrule
+\end{tabular}
+\caption{Feature transformations}
+\label{tab:transforms}
+\end{table}
+
+After the polynomial features, standardization was applied again, because the squares and products no longer have a mean of 0 and a standard deviation of 1. Otherwise, regularization would penalize them unevenly. For PCA, we kept the fewest components that explain at least 95\% of the variance, which resulted in 9 (8 components would only reach 93.9\%).
+
+We spaced the regularization values by factors of 10 to cover very strong to very weak regularization (Table~\ref{tab:reg}):
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{l l l l}
+\toprule
+\textbf{Model} & \textbf{Parameter} & \textbf{Values} & \textbf{Direction} \\
+\midrule
+\textbf{Logistic regression} & $C = 1/\lambda$ (L2) & 0.001, 0.01, 0.1, 1, 10, 100 & Smaller $C$ = stronger \\
+\textbf{SVM (linear kernel)} & $C$ & 0.001, 0.01, 0.1, 1, 10, 100 & Smaller $C$ = stronger \\
+\textbf{Neural network} & alpha (L2) & 0.0001, 0.001, 0.01, 0.1, 1, 10 & Larger alpha = stronger \\
+\bottomrule
+\end{tabular}
+\caption{Regularization values}
+\label{tab:reg}
+\end{table}
+
+For the model settings, logistic regression allowed up to 5000 iterations so that every model had enough time to converge, and none of the 24 runs gave a convergence warning. The SVM uses a linear kernel, and the neural network uses 1 hidden layer with 100 neurons, ReLU, Adaptive Moment Estimation (Adam), and up to 5000 iterations (raised from 2000 because PCA with alpha = 0.001 did not converge), with \texttt{random\_state = 42} so results are reproducible. For each model, we record the accuracy, precision, recall, and F1, with ``next day up'' as the positive class. We also record the \% of days the model predicted up, because a model that guesses up nearly every day gets about 54.76\% accuracy with close to 100\% recall, which means the model learned nothing and just chose up.
+
+\subsection{Logistic Regression}
+
+Without any transformation, logistic regression reached 55.56\% validation accuracy at $C \geq 1$, with training accuracy (56.25\%) only slightly higher (Table~\ref{tab:lr_key}). Both are barely above the 54.76\% baseline, and the largest coefficients are small (1D\_Return $-0.28$, VIX\_Level $+0.18$, 20D\_Volatility $-0.18$), so the model either has high bias (underfitting) or there is little to no linear signal to find. At $C=0.001$, the regularization was strong enough that the model predicted up every day. Because the model was underfitting, we added polynomial features to increase its complexity.
+
+With polynomial degree 2 and 3, training accuracy rose as $C$ increased (up to 61.5\% and 83.0\%), while validation accuracy fell (down to 51.6\% and 49.2\%), which is overfitting (Figure~\ref{fig:lr}, Table~\ref{tab:lr_key}). The extra features let the model memorize the training years. Stronger regularization kept validation accuracy near 56\%, but only by pushing the model to predict up on most days (92\% for degree 2 at $C=0.001$).
+
+Since the correlation matrix showed three redundant feature groups (same-day market move, medium-term trend, volatility/fear), we tried PCA to compress these into fewer, uncorrelated components (9 total, with the first three matching these groups). This gave the best validation accuracy of all 72 models, 57.14\% at $C = 0.1$, with training accuracy (54.35\%) slightly below validation, so it is not overfitting. However, it predicts up on 89.7\% of validation days, which is close to always guessing up (more on this in Section~\ref{sec:errors}).
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l l r r r r r}
+\toprule
+\textbf{Transformation} & $\boldsymbol{C}$ & \textbf{Train acc} & \textbf{Val acc} & \textbf{Val precision} & \textbf{Val recall} & \textbf{Val \% predicted up} \\
+\midrule
+\textbf{None} & 1 & 56.25\% & 55.56\% & 57.39\% & 73.19\% & 69.8\% \\
+\textbf{Poly\_2} & 0.001 & 56.40\% & 56.35\% & 56.03\% & 94.20\% & 92.1\% \\
+\textbf{Poly\_2} & 100 & 61.52\% & 51.59\% & 55.06\% & 63.04\% & 62.7\% \\
+\textbf{Poly\_3} & 0.01 & 66.35\% & 56.35\% & 57.37\% & 78.99\% & 75.4\% \\
+\textbf{Poly\_3} & 100 & 82.88\% & 48.81\% & 53.15\% & 55.07\% & 56.7\% \\
+\textbf{PCA} & 0.1 & 54.35\% & 57.14\% & 56.64\% & 92.75\% & 89.7\% \\
+\bottomrule
+\end{tabular}
+\caption{Key logistic regression results (validation baseline = 54.76\%). Full results for all 24 models are in Section~\ref{sec:results}.}
+\label{tab:lr_key}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{logistic_regression_accuracy_vs_C.png}
+\caption{Logistic regression train and validation accuracy vs.\ $C$ for each feature transformation (dashed line = always-up validation baseline)}
+\label{fig:lr}
+\end{figure}
+
+\subsection{Support Vector Machine}
+
+Without any transformation, the SVM predicted up on 100\% of validation days at every $C$ value, giving 54.57\% training and 54.76\% validation accuracy, exactly the always-up baseline (Table~\ref{tab:svm_key}, Figure~\ref{fig:svm}). PCA gave the same result, and as seen in Figure~\ref{fig:by_target}, the up and down days overlap almost completely, so no flat boundary can separate them better than placing every day on the majority (up) side. Changing $C$ didn't help because there was no margin to find, so we turned to polynomial features to see if feature combinations would do better.
+
+With polynomial degree 2 and 3, the SVM finally moved away from always guessing up, but overfit as $C$ increased (Table~\ref{tab:svm_key}). For degree 2, the training accuracy rose from 55.2\% to 63.9\% while validation peaked at only 54.76\% ($C=0.01$) and fell to about 50.8\% as $C$ grew. For degree 3, the training accuracy climbed from 58.5\% to 87\% while validation dropped from 55.95\% to 50\% as $C$ grew. With weak regularization ($C \geq 1$), the model memorized the training data (high variance).
+
+The best SVM was polynomial degree 3 at $C = 0.1$, with 74.03\% training and 55.95\% validation accuracy, so it overfit somewhat, and its validation accuracy was only slightly above the always-up baseline (54.76\%). It predicted up on only 67.1\% of days, with 58\% precision, so it was making real up/down decisions. It still fell short of the best logistic regression model (55.95\% vs 57.14\%). We think the difference comes from their loss functions: the logistic regression loss still rewards small shifts in predicted probabilities while the SVM's hinge loss only rewards pushing points past the margin, and with no clear boundary separating the classes, the SVM has little reason to move away from predicting the majority class.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{l l r r r r r}
+\toprule
+\textbf{Transformation} & $\boldsymbol{C}$ & \textbf{Train acc} & \textbf{Val acc} & \textbf{Val precision} & \textbf{Val recall} & \textbf{Val \% predicted up} \\
+\midrule
+\textbf{None} & all $C$ & 54.57\% & 54.76\% & 54.76\% & 100.00\% & 100.0\% \\
+\textbf{Poly\_2} & 0.01 & 58.38\% & 54.76\% & 55.22\% & 92.03\% & 91.3\% \\
+\textbf{Poly\_2} & 100 & 63.94\% & 50.79\% & 53.76\% & 72.46\% & 73.8\% \\
+\textbf{Poly\_3} & 0.1 & 74.03\% & 55.95\% & 57.99\% & 71.01\% & 67.1\% \\
+\textbf{Poly\_3} & 100 & 86.98\% & 50.00\% & 53.95\% & 59.42\% & 60.3\% \\
+\textbf{PCA} & all $C$ & 54.57\% & 54.76\% & 54.76\% & 100.00\% & 100.0\% \\
+\bottomrule
+\end{tabular}
+\caption{Key SVM (linear kernel) results (validation baseline = 54.76\%). Full results for all 24 models are in Section~\ref{sec:results}.}
+\label{tab:svm_key}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{svm_accuracy_vs_C.png}
+\caption{Linear SVM train and validation accuracy vs $C$ (log scale) for each transformation. Dashed line = always-up validation accuracy (54.76\%).}
+\label{fig:svm}
+\end{figure}
+
+\subsection{Neural Network}
+
+The neural network was our most flexible model, and with weak regularization (alpha $\leq 0.1$) it clearly overfit: training accuracy reached 85\% to 92\%, while validation accuracy stayed at 48\% to 50\%, below the 54.76\% baseline (Figure~\ref{fig:nn}). Even with no transformation, it has 1,501 parameters, more than the 1,367 training days, so it memorized the training years instead of learning patterns that carry over to 2024.
+
+Polynomial features made this worse, pushing training accuracy to 95\% to 100\% while validation stayed between 47\% and 52\%, since the hidden layer already learns feature combinations on its own. PCA helped slightly by reducing the inputs to 9 uncorrelated components, reaching 52.78\% validation accuracy at alpha = 0.0001, but still stayed below the baseline.
+
+Increasing alpha raised validation accuracy only by pushing the network toward always guessing up. At alpha = 10, the untransformed and PCA networks predicted up on every day (exactly the 54.76\% baseline), while the polynomial networks reached 53.57\%. Small alpha gave high variance, large alpha gave high bias, and no setting in between found a real pattern.
+
+The neural network did worse than logistic regression and the SVM and never beat the baseline. With almost no signal in the features (Section~\ref{sec:eda}), its extra flexibility only added variance. Next time, we would try a smaller network, early stopping, and averaging results over several random seeds.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{neural_network_accuracy_vs_alpha.png}
+\caption{Neural network train and validation accuracy vs.\ alpha (log scale) for each transformation. Dashed line = always-up validation accuracy (54.76\%).}
+\label{fig:nn}
+\end{figure}
+
+%=====================================================================
+\section{Results}
+\label{sec:results}
+%=====================================================================
+
+Tables~\ref{tab:lr_all}, \ref{tab:svm_all}, and~\ref{tab:nn_all} show the training and validation results for all 72 models (validation baseline = 54.76\%). Accuracy vs.\ regularization for each model is plotted in Figures~\ref{fig:lr}, \ref{fig:svm}, and~\ref{fig:nn} (Section~\ref{sec:modeling}).
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l l r r r r r r r}
+\toprule
+\textbf{Transformation} & $\boldsymbol{C}$ & \textbf{Train acc} & \textbf{Val acc} & \textbf{Train prec.} & \textbf{Val prec.} & \textbf{Train recall} & \textbf{Val recall} & \textbf{Val \% pred. up} \\
+\midrule
+None & 0.001 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+None & 0.01 & 55.38\% & 55.16\% & 55.23\% & 55.14\% & 96.25\% & 97.10\% & 96.4\% \\
+None & 0.1 & 55.52\% & 53.17\% & 55.89\% & 55.32\% & 87.80\% & 75.36\% & 74.6\% \\
+None & 1 & 56.25\% & 55.56\% & 56.48\% & 57.39\% & 86.46\% & 73.19\% & 69.8\% \\
+None & 10 & 56.18\% & 55.56\% & 56.45\% & 57.39\% & 86.19\% & 73.19\% & 69.8\% \\
+None & 100 & 56.11\% & 55.56\% & 56.41\% & 57.39\% & 86.06\% & 73.19\% & 69.8\% \\
+\midrule
+Poly\_2 & 0.001 & 56.40\% & 56.35\% & 55.88\% & 56.03\% & 95.58\% & 94.20\% & 92.1\% \\
+Poly\_2 & 0.01 & 58.89\% & 54.37\% & 58.70\% & 55.78\% & 83.24\% & 80.43\% & 79.0\% \\
+Poly\_2 & 0.1 & 61.08\% & 53.57\% & 61.12\% & 56.21\% & 78.82\% & 68.84\% & 67.1\% \\
+Poly\_2 & 1 & 61.38\% & 51.98\% & 61.87\% & 55.28\% & 76.14\% & 64.49\% & 63.9\% \\
+Poly\_2 & 10 & 61.67\% & 51.98\% & 62.28\% & 55.41\% & 75.47\% & 63.04\% & 62.3\% \\
+Poly\_2 & 100 & 61.52\% & 51.59\% & 62.11\% & 55.06\% & 75.60\% & 63.04\% & 62.7\% \\
+\midrule
+Poly\_3 & 0.001 & 60.28\% & 55.95\% & 58.51\% & 55.74\% & 93.57\% & 94.93\% & 93.3\% \\
+Poly\_3 & 0.01 & 66.35\% & 56.35\% & 64.65\% & 57.37\% & 84.58\% & 78.99\% & 75.4\% \\
+Poly\_3 & 0.1 & 71.84\% & 51.59\% & 71.46\% & 55.00\% & 80.56\% & 63.77\% & 63.5\% \\
+Poly\_3 & 1 & 77.40\% & 54.76\% & 77.69\% & 57.79\% & 82.17\% & 64.49\% & 61.1\% \\
+Poly\_3 & 10 & 80.32\% & 49.21\% & 81.42\% & 53.42\% & 82.84\% & 56.52\% & 57.9\% \\
+Poly\_3 & 100 & 82.88\% & 48.81\% & 84.04\% & 53.15\% & 84.72\% & 55.07\% & 56.7\% \\
+\midrule
+PCA & 0.001 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+PCA & 0.01 & 54.50\% & 55.16\% & 54.71\% & 55.10\% & 96.51\% & 97.83\% & 97.2\% \\
+PCA & 0.1 & 54.35\% & 57.14\% & 54.94\% & 56.64\% & 90.88\% & 92.75\% & 89.7\% \\
+PCA & 1 & 54.21\% & 55.95\% & 54.93\% & 56.05\% & 89.54\% & 90.58\% & 88.5\% \\
+PCA & 10 & 54.13\% & 55.95\% & 54.90\% & 56.05\% & 89.41\% & 90.58\% & 88.5\% \\
+PCA & 100 & 54.13\% & 55.95\% & 54.90\% & 56.05\% & 89.41\% & 90.58\% & 88.5\% \\
+\bottomrule
+\end{tabular}
+}
+\caption{Logistic regression results for every transformation and $C$ value (smaller $C$ = stronger regularization)}
+\label{tab:lr_all}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l l r r r r r r r}
+\toprule
+\textbf{Transformation} & $\boldsymbol{C}$ & \textbf{Train acc} & \textbf{Val acc} & \textbf{Train prec.} & \textbf{Val prec.} & \textbf{Train recall} & \textbf{Val recall} & \textbf{Val \% pred. up} \\
+\midrule
+None & 0.001 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+None & 0.01 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+None & 0.1 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+None & 1 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+None & 10 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+None & 100 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+\midrule
+Poly\_2 & 0.001 & 55.16\% & 54.37\% & 54.92\% & 54.58\% & 99.46\% & 99.28\% & 99.6\% \\
+Poly\_2 & 0.01 & 58.38\% & 54.76\% & 57.17\% & 55.22\% & 94.64\% & 92.03\% & 91.3\% \\
+Poly\_2 & 0.1 & 60.57\% & 52.78\% & 59.47\% & 54.59\% & 87.13\% & 81.88\% & 82.1\% \\
+Poly\_2 & 1 & 63.13\% & 53.17\% & 61.89\% & 55.26\% & 84.45\% & 76.09\% & 75.4\% \\
+Poly\_2 & 10 & 63.57\% & 50.40\% & 62.65\% & 53.48\% & 82.31\% & 72.46\% & 74.2\% \\
+Poly\_2 & 100 & 63.94\% & 50.79\% & 62.97\% & 53.76\% & 82.31\% & 72.46\% & 73.8\% \\
+\midrule
+Poly\_3 & 0.001 & 58.52\% & 55.95\% & 56.90\% & 55.47\% & 98.93\% & 99.28\% & 98.0\% \\
+Poly\_3 & 0.01 & 65.54\% & 55.95\% & 62.63\% & 56.16\% & 91.42\% & 89.13\% & 86.9\% \\
+Poly\_3 & 0.1 & 74.03\% & 55.95\% & 72.34\% & 57.99\% & 84.85\% & 71.01\% & 67.1\% \\
+Poly\_3 & 1 & 80.83\% & 50.40\% & 79.95\% & 54.09\% & 86.60\% & 62.32\% & 63.1\% \\
+Poly\_3 & 10 & 83.39\% & 50.00\% & 83.83\% & 53.66\% & 86.19\% & 63.77\% & 65.1\% \\
+Poly\_3 & 100 & 86.98\% & 50.00\% & 87.27\% & 53.95\% & 89.14\% & 59.42\% & 60.3\% \\
+\midrule
+PCA & 0.001 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+PCA & 0.01 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+PCA & 0.1 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+PCA & 1 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+PCA & 10 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+PCA & 100 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+\bottomrule
+\end{tabular}
+}
+\caption{SVM (linear kernel) results for every transformation and $C$ value (smaller $C$ = stronger regularization)}
+\label{tab:svm_all}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l l r r r r r r r}
+\toprule
+\textbf{Transformation} & \textbf{alpha} & \textbf{Train acc} & \textbf{Val acc} & \textbf{Train prec.} & \textbf{Val prec.} & \textbf{Train recall} & \textbf{Val recall} & \textbf{Val \% pred. up} \\
+\midrule
+None & 0.0001 & 89.32\% & 48.41\% & 88.46\% & 53.03\% & 92.49\% & 50.72\% & 52.4\% \\
+None & 0.001 & 89.83\% & 50.40\% & 89.26\% & 54.96\% & 92.49\% & 52.17\% & 52.0\% \\
+None & 0.01 & 91.88\% & 48.02\% & 92.05\% & 52.80\% & 93.16\% & 47.83\% & 49.6\% \\
+None & 0.1 & 84.86\% & 48.41\% & 84.07\% & 52.99\% & 89.14\% & 51.45\% & 53.2\% \\
+None & 1 & 63.35\% & 52.38\% & 62.56\% & 55.29\% & 81.77\% & 68.12\% & 67.5\% \\
+None & 10 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+\midrule
+Poly\_2 & 0.0001 & 99.93\% & 46.83\% & 100.00\% & 51.43\% & 99.87\% & 52.17\% & 55.6\% \\
+Poly\_2 & 0.001 & 99.05\% & 48.81\% & 98.67\% & 53.54\% & 99.60\% & 49.28\% & 50.4\% \\
+Poly\_2 & 0.01 & 98.17\% & 48.02\% & 97.62\% & 52.89\% & 99.06\% & 46.38\% & 48.0\% \\
+Poly\_2 & 0.1 & 100.00\% & 50.00\% & 100.00\% & 54.05\% & 100.00\% & 57.97\% & 58.7\% \\
+Poly\_2 & 1 & 95.54\% & 47.62\% & 96.85\% & 52.31\% & 94.91\% & 49.28\% & 51.6\% \\
+Poly\_2 & 10 & 60.79\% & 53.57\% & 59.28\% & 55.02\% & 89.95\% & 83.33\% & 82.9\% \\
+\midrule
+Poly\_3 & 0.0001 & 100.00\% & 50.00\% & 100.00\% & 54.62\% & 100.00\% & 51.45\% & 51.6\% \\
+Poly\_3 & 0.001 & 99.20\% & 51.59\% & 99.46\% & 55.97\% & 99.06\% & 54.35\% & 53.2\% \\
+Poly\_3 & 0.01 & 100.00\% & 50.00\% & 100.00\% & 54.69\% & 100.00\% & 50.72\% & 50.8\% \\
+Poly\_3 & 0.1 & 97.37\% & 48.02\% & 96.71\% & 52.23\% & 98.53\% & 59.42\% & 62.3\% \\
+Poly\_3 & 1 & 94.73\% & 49.60\% & 92.77\% & 53.22\% & 97.99\% & 65.94\% & 67.9\% \\
+Poly\_3 & 10 & 73.74\% & 53.57\% & 71.91\% & 56.44\% & 85.12\% & 66.67\% & 64.7\% \\
+\midrule
+PCA & 0.0001 & 89.32\% & 52.78\% & 89.37\% & 57.04\% & 91.29\% & 55.80\% & 53.6\% \\
+PCA & 0.001 & 90.49\% & 50.79\% & 90.63\% & 55.47\% & 92.09\% & 51.45\% & 50.8\% \\
+PCA & 0.01 & 89.32\% & 51.19\% & 88.46\% & 55.17\% & 92.49\% & 57.97\% & 57.5\% \\
+PCA & 0.1 & 79.15\% & 48.81\% & 77.67\% & 53.28\% & 86.73\% & 52.90\% & 54.4\% \\
+PCA & 1 & 60.06\% & 51.98\% & 59.71\% & 54.55\% & 82.44\% & 73.91\% & 74.2\% \\
+PCA & 10 & 54.57\% & 54.76\% & 54.57\% & 54.76\% & 100.00\% & 100.00\% & 100.0\% \\
+\bottomrule
+\end{tabular}
+}
+\caption{Neural network results for every transformation and alpha value (larger alpha = stronger regularization)}
+\label{tab:nn_all}
+\end{table}
+
+%=====================================================================
+\section{Conclusion}
+%=====================================================================
+
+\subsection{Interpretation of Findings}
+
+None of the 72 models reliably beat always guessing up. Table~\ref{tab:best} shows the best result for each model:
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{l L{5.2cm} L{6.4cm}}
+\toprule
+\textbf{Model} & \textbf{Best validation result} & \textbf{What it did} \\
+\midrule
+\textbf{Logistic regression} & 57.14\% (PCA, $C = 0.1$) & Best overall, but predicts up 89.7\% of the time \\
+\textbf{SVM} & 55.95\% (poly\_3, $C = 0.1$) & Least ``always-up'' model (67.1\% predicted up) \\
+\textbf{Neural network} & 53.57\% without collapsing (poly\_3, alpha = 10) & Never beat the baseline; at alpha = 10 it collapses to always-up \\
+\bottomrule
+\end{tabular}
+\caption{Best validation result for each model}
+\label{tab:best}
+\end{table}
+
+The highest validation accuracy came from logistic regression with PCA and $C = 0.1$. PCA combined the 13 correlated features into 9 uncorrelated components, removing the redundancy without adding complexity, but the model still predicted up 89.7\% of the time. The polynomial features raised training accuracy but not validation accuracy, which is overfitting. Regularization controlled the overfitting but also made the models predict up more often, which is the bias-variance trade-off we saw across all three models. As the EDA suggested, none of the models found a signal in the features, and none did reliably better than the baseline (Tables~\ref{tab:lr_all} to~\ref{tab:nn_all}, Section~\ref{sec:results}).
+
+\subsection{Selected Model and Test Performance}
+
+We selected the model with the highest validation accuracy out of all 72 (logistic regression using PCA and $C = 0.1$), without using the test set. To judge whether differences in accuracy are real or just luck, we use the standard error of a proportion (Equation~\ref{eq:se}), treating each day as a correct or incorrect prediction:
+\begin{equation}
+\mathrm{SE} = \sqrt{\frac{p\,(1-p)}{n}}
+\label{eq:se}
+\end{equation}
+Here, $p$ is the accuracy we would expect (the always-up accuracy on validation, 0.5476) and $n$ is the number of days. For the test set, $p = 0.553$ and $n = 463$:
+\begin{equation}
+\mathrm{SE} = \sqrt{\frac{0.553 \times 0.447}{463}} \approx 0.0231
+\label{eq:se_test}
+\end{equation}
+This is about 2.3 points, which is smaller than the validation standard error (3.1) because the test set has more days. Table~\ref{tab:final} shows the selected model's results, including the test set:
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l r r r r r r r r}
+\toprule
+\textbf{Split} & \textbf{Days} & \textbf{Accuracy} & \textbf{Always-up} & \textbf{Balanced acc} & \textbf{Precision} & \textbf{Recall} & \textbf{F1} & \textbf{\% predicted up} \\
+\midrule
+\textbf{Train} & 1,367 & 54.35\% & 54.57\% & 50.68\% & 54.94\% & 90.88\% & 68.48\% & 90.3\% \\
+\textbf{Validation} & 252 & 57.14\% & 54.76\% & 53.39\% & 56.64\% & 92.75\% & 70.33\% & 89.7\% \\
+\textbf{Test (evaluated once)} & 463 & 52.92\% & 55.29\% & 49.05\% & 54.75\% & 85.55\% & 66.77\% & 86.4\% \\
+\bottomrule
+\end{tabular}
+}
+\caption{Selected model's overall performance (logistic regression, PCA, $C = 0.1$)}
+\label{tab:final}
+\end{table}
+
+On the unseen test data, the model scored 52.92\%, 2.4 points below the always-up baseline (55.29\%). With a standard error of 2.3 points, the model does no better than always guessing up, and possibly slightly worse. Its balanced accuracy (the average of its recall on up days and on down days) was 49.05\%, where 50\% is a coin flip. The model's training accuracy (54.35\%) was below the always-up rate on the training set (54.57\%), so its 57.14\% on validation was most likely a lucky fit to 2024 rather than a real pattern.
+
+\subsection{Error Analysis}
+\label{sec:errors}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\textwidth]{final_model_confusion_matrix.png}
+\caption{Confusion matrix of the selected model (logistic regression, PCA, $C = 0.1$) on the test set (463 days)}
+\label{fig:confusion}
+\end{figure}
+
+Most of the model's mistakes come from down days (Figure~\ref{fig:confusion}): 181 of its 218 mistakes (83\%) were down days the model called up, while only 37 were up days it called down. The model rarely predicted down, catching only 26 of the 207 down days (12.6\%). Overall, the model predicted up on 400 of 463 test days (86.4\%), and was right on only 54.75\% of those (its precision), slightly below the 55.29\% of test days that actually went up, so its up calls were no better than random. The model does poorly on down days, which are the most important days to predict in this project.
+
+These errors follow from Section~\ref{sec:eda}: up and down days overlap almost completely in every feature (Figures~\ref{fig:by_target} and~\ref{fig:deciles}), so there is no boundary for the model to learn, and with PCA and $C = 0.1$ it leans toward predicting up, on 90.3\% of training days, 89.7\% of validation days, and 86.4\% of test days (Table~\ref{tab:final}). Our features are also all built from past prices and volatility, so a down day caused by news after the close, such as earnings or economic announcements, isn't reflected in the model's decisions.
+
+\subsection{Overfitting, Underfitting, Bias, Variance}
+
+When using simple models such as the untransformed logistic regression and linear SVM, the train and validation accuracy were similar to the baseline, a sign of underfitting (high bias) that called for more complex models. However, when applying polynomial degree 3 with weak regularization, and the neural network with small alpha, the models reached high training accuracy (logistic regression: 83\%, SVM: 87\%, neural network: up to 100\%) while the validation accuracy stayed near or below the baseline, which is overfitting (high variance), as seen in Figures~\ref{fig:lr}, \ref{fig:svm}, and~\ref{fig:nn}. Regularization moved these overfitted models toward guessing up more often, bringing them back toward underfitting, but with no signal to find, every setting settled at or below the baseline, showing the models couldn't learn a real pattern from these features. Even the model that generalized the best (logistic regression using PCA at $C = 0.1$) stayed within noise of the baseline, and its drop from 57.14\% on validation to 52.92\% on test shows how much of its validation result came from variance rather than a real pattern.
+
+\subsection{Limitations and Future Work}
+
+Our models learned only from price-based features, so they often missed down days. Adding news and macroeconomic features, such as earnings dates and Federal Reserve interest rate announcements, could help. Our time-based split left only one year (2024) for validation, so the model we picked as ``best'' may have won by luck. Going forward, we could repeat the same time-based split across several years, always training on earlier years and validating on the year right after, and choose the model that performs best on average.
+
+We could also test our model on other AI related ETFs to see whether AIQ behaves differently. We found no signal in the ETF's direction, so a different target might be easier to predict. Volatility, for example, is generally more predictable than direction and could be the focus of a future project. Our results are consistent with the efficient market hypothesis: using only past market data, none of our models could beat simply always guessing up.
+
+%=====================================================================
+\newpage
+\begin{thebibliography}{9}
+
+\bibitem{yahoo} Yahoo Finance. (2026). \textit{AIQ, QQQ, SMH, and \textasciicircum VIX daily historical data, 2018 to 2026} [Data set]. \url{https://finance.yahoo.com}
+
+\bibitem{yfinance} Aroussi, R. (n.d.). \textit{yfinance} [Computer software]. \url{https://github.com/ranaroussi/yfinance}
+
+\bibitem{sklearn} Pedregosa, F., et al. (2011). Scikit-learn: Machine learning in Python. \textit{Journal of Machine Learning Research, 12}, 2825--2830. \url{https://scikit-learn.org}
+
+\bibitem{fama} Fama, E. F. (1970). Efficient capital markets: A review of theory and empirical work. \textit{The Journal of Finance, 25}(2), 383--417.
+
+\bibitem{gfg} GeeksforGeeks. (n.d.). \textit{Data preprocessing in machine learning with Python}. \url{https://www.geeksforgeeks.org/data-analysis/data-preprocessing-machine-learning-python/}
+
+\bibitem{repo} Motais De Narbonne, T., \& Dong, E. (2026). \textit{Machine\_Learning\_Project} [Code and dataset]. GitHub. \url{https://github.com/tomakun123/Machine_Learning_Project}
+
+\end{thebibliography}
+
+\end{document}
